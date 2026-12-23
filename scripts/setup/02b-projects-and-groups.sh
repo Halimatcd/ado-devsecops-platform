@@ -1,32 +1,38 @@
 #!/usr/bin/env bash
-# Step 2b: create team projects and Entra ID security groups
+# Step 2b: create team projects and Entra ID security groups (idempotent)
 set -euo pipefail
 
 ORG="https://dev.azure.com/halimat-devsecops-platform"
 
-# --- Azure DevOps projects ---
-az devops project create --org "$ORG" --name team-alpha-payments \
-  --visibility private --process Agile --source-control git \
-  --description "Team Alpha: payments API (Python)" --query name -o tsv
+create_project () {
+  local name="$1" desc="$2"
+  if az devops project show --org "$ORG" --project "$name" >/dev/null 2>&1; then
+    echo "exists: project $name"
+  else
+    az devops project create --org "$ORG" --name "$name" \
+      --visibility private --process Agile --source-control git \
+      --description "$desc" --query name -o tsv
+  fi
+}
 
-az devops project create --org "$ORG" --name team-bravo-web \
-  --visibility private --process Agile --source-control git \
-  --description "Team Bravo: web frontend (Node)" --query name -o tsv
+create_project team-alpha-payments "Team Alpha: payments API (Python)"
+create_project team-bravo-web      "Team Bravo: web frontend (Node)"
 
-# --- Entra ID security groups ---
-GROUPS=(
-  sg-ado-platform-admins   # platform team: templates, agent pools, org settings
-  sg-ado-appsec            # security champions: waivers, required reviewers
-  sg-ado-alpha-leads       # Team Alpha leads: approve prod deploys
-  sg-ado-alpha-devs        # Team Alpha developers
-  sg-ado-bravo-leads       # Team Bravo leads
-  sg-ado-bravo-devs        # Team Bravo developers
-  sg-ado-auditors          # read-only audit access
+# Don't call this GROUPS: that name is reserved by bash
+ADO_GROUPS=(
+  sg-ado-platform-admins
+  sg-ado-appsec
+  sg-ado-alpha-leads
+  sg-ado-alpha-devs
+  sg-ado-bravo-leads
+  sg-ado-bravo-devs
+  sg-ado-auditors
 )
 
-for g in "${GROUPS[@]}"; do
-  if az ad group show --group "$g" >/dev/null 2>&1; then
-    echo "exists: $g"
+for g in "${ADO_GROUPS[@]}"; do
+  existing=$(az ad group list --filter "displayName eq '$g'" --query "[0].id" -o tsv)
+  if [ -n "$existing" ]; then
+    echo "exists: group $g"
   else
     az ad group create --display-name "$g" --mail-nickname "$g" \
       --description "Azure DevOps lab: $g" --query displayName -o tsv
