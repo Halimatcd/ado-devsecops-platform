@@ -1,0 +1,11 @@
+#cloud-config
+package_update: true
+packages:
+  - docker.io
+  - git
+  - jq
+  - unzip
+runcmd:
+  - systemctl enable --now docker
+  - curl -sL https://aka.ms/InstallAzureCLIDeb | bash
+  - snap install powershell --classic
